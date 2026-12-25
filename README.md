@@ -4,8 +4,6 @@ A tactile spiral-bound subscription calendar whose core calendar math and page-c
 
 Inspired by Maksym Kunytsia's (`@marten_maxxx`) [subscription calendar interaction](https://x.com/marten_maxxx/status/2135395547121176906).
 
-**Live demo:** [bright-field-741011be3b.lakebed.app](https://bright-field-741011be3b.lakebed.app)
-
 | Light | Page Curl | Dark |
 | --- | --- | --- |
 | ![Light theme](docs/light.png) | ![Page curl animation](docs/curl.png) | ![Dark theme](docs/dark.png) |
