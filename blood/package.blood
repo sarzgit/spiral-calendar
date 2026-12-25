@@ -1,0 +1,6 @@
+Package {
+    name: "spiral_calendar_core",
+    ffi: Ffi {
+        symbols: ["sc_*"],
+    },
+}

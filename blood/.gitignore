@@ -1,0 +1,5 @@
+.blood/
+.blood-cache/
+target/
+build/
+*.wasm

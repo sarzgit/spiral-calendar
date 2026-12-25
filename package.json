@@ -1,0 +1,43 @@
+{
+  "name": "spiral-calendar",
+  "private": false,
+  "version": "0.1.0",
+  "description": "Tactile spiral-bound subscription calendar with a physical 2D canvas cylindrical page-curl animation and odometer totals.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sarzgit/spiral-calendar.git"
+  },
+  "keywords": [
+    "react",
+    "calendar",
+    "page-curl",
+    "subscriptions",
+    "animation",
+    "canvas",
+    "odometer",
+    "ui-interaction"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:wasm": "cd blood && blood build spiral_calendar_core --target wasm32-unknown-unknown --emit cdylib -o ../public/spiral_calendar.wasm",
+    "test:blood": "cd blood && blood test",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/utils/calendar.test.ts"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

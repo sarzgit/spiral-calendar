@@ -1,0 +1,253 @@
+namespace spiral_calendar_core
+
+fn clamp01(t: f64) -> f64 {
+    if t < 0.0 {
+        0.0
+    } else if t > 1.0 {
+        1.0
+    } else {
+        t
+    }
+}
+
+/// Sine approximation across [0, PI] with exact endpoints (0 at 0/1, 1 at 0.5).
+fn sin_pi(u: f64) -> f64 {
+    let c = clamp01(u)
+    // Exact Bhaskara I approximation: 16*c*(1-c) / (5 - 4*c*(1-c))
+    let q = c * (1.0 - c)
+    (16.0 * q) / (5.0 - 4.0 * q)
+}
+
+fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+fn sqrt_f64(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.0
+    }
+    let g = if x > 1.0 { x * 0.5 } else { 1.0 }
+    let i: i32 = 0
+    loop {
+        if i >= 8 { break }
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    g
+}
+
+@export("sc_is_leap_year")
+pub fn is_leap_year(year: i32) -> i32 {
+    let d4 = (year % 4) == 0
+    let d100 = (year % 100) == 0
+    let d400 = (year % 400) == 0
+    if (d4 && !d100) || d400 { 1 } else { 0 }
+}
+
+/// Returns days in month for 0-indexed month (0 = January, 11 = December).
+@export("sc_days_in_month")
+pub fn days_in_month(year: i32, month: i32) -> i32 {
+    let m = ((month % 12) + 12) % 12
+    match m {
+        0 => 31,
+        1 => if is_leap_year(year) == 1 { 29 } else { 28 },
+        2 => 31,
+        3 => 30,
+        4 => 31,
+        5 => 30,
+        6 => 31,
+        7 => 31,
+        8 => 30,
+        9 => 31,
+        10 => 30,
+        _ => 31,
+    }
+}
+
+/// Sakamoto weekday algorithm: returns Monday = 0 .. Sunday = 6.
+@export("sc_weekday_mon")
+pub fn weekday_mon(year: i32, month: i32, day: i32) -> i32 {
+    let m1 = month + 1
+    let y = if m1 < 3 { year - 1 } else { year }
+    let offset = match m1 {
+        1 => 0,
+        2 => 3,
+        3 => 2,
+        4 => 5,
+        5 => 0,
+        6 => 3,
+        7 => 5,
+        8 => 1,
+        9 => 4,
+        10 => 6,
+        11 => 2,
+        _ => 4,
+    }
+    // Convert Sunday-first (0=Sun..6=Sat) to Monday-first (0=Mon..6=Sun).
+    let sun_first = (y + y / 4 - y / 100 + y / 400 + offset + day) % 7
+    let sun_norm = ((sun_first % 7) + 7) % 7
+    (sun_norm + 6) % 7
+}
+
+/// Returns packed year * 12 + month after adding delta months.
+@export("sc_add_months_pack")
+pub fn add_months_pack(year: i32, month: i32, delta: i32) -> i32 {
+    year * 12 + month + delta
+}
+
+/// Returns the clamped billing day (1..days_in_month), or 0 if a yearly item does not renew this month.
+@export("sc_effective_billing_day")
+pub fn effective_billing_day(
+    billing_day: i32,
+    is_yearly: i32,
+    billing_month: i32,
+    year: i32,
+    month: i32,
+) -> i32 {
+    if is_yearly != 0 && billing_month != month {
+        return 0
+    }
+    let max_day = days_in_month(year, month)
+    let d = if billing_day < 1 { 1 } else { billing_day }
+    if d > max_day { max_day } else { d }
+}
+
+@export("sc_grid_start_offset")
+pub fn grid_start_offset(year: i32, month: i32) -> i32 {
+    weekday_mon(year, month, 1)
+}
+
+@export("sc_grid_cell_count")
+pub fn grid_cell_count(year: i32, month: i32) -> i32 {
+    let total = grid_start_offset(year, month) + days_in_month(year, month)
+    let rows = (total + 6) / 7
+    rows * 7
+}
+
+/// Converts a dollar float into exact integer cents to avoid drift in totals.
+@export("sc_round_cents")
+pub fn round_cents(amount: f64) -> i64 {
+    if amount >= 0.0 {
+        (amount * 100.0 + 0.5).to_i64()
+    } else {
+        (amount * 100.0 - 0.5).to_i64()
+    }
+}
+
+/// Smooth C1-continuous normalized roll position (0 bottom -> ~1.16 past spiral rings).
+@export("sc_curl_roll_pos")
+pub fn curl_roll_pos(progress: f64) -> f64 {
+    let t = clamp01(progress)
+    let quad = if t < 0.5 {
+        2.0 * t * t
+    } else {
+        let u = -2.0 * t + 2.0
+        1.0 - (u * u) / 2.0
+    }
+    let eased = quad * 0.76 + t * 0.24
+    let raw = eased * 1.16
+    if raw > 1.18 { 1.18 } else { raw }
+}
+
+/// Cylinder radius ratio as paper wraps and expands toward the spiral binding.
+@export("sc_curl_radius_ratio")
+pub fn curl_radius_ratio(progress: f64) -> f64 {
+    let t = clamp01(progress)
+    let bell = sin_pi(clamp01(t / 0.88))
+    // Smooth concave growth approximating t^0.72 without relying on libm pow.
+    let growth = 0.65 * sqrt_f64(t) + 0.35 * t
+    0.042 + 0.115 * growth + 0.032 * bell
+}
+
+/// Subtle page skew in degrees as the roll lifts off the desk pad.
+@export("sc_curl_tilt_deg")
+pub fn curl_tilt_deg(progress: f64) -> f64 {
+    let t = clamp01(progress)
+    -2.8 * sin_pi(clamp01(t * 1.15))
+}
+
+/// Opacity fades cleanly only as the rolled sheet tucks past the spiral rings.
+@export("sc_curl_alpha")
+pub fn curl_alpha(progress: f64) -> f64 {
+    let t = clamp01(progress)
+    if t >= 1.0 {
+        0.0
+    } else if t < 0.8 {
+        1.0
+    } else {
+        let v = 1.0 - (t - 0.8) / 0.2
+        if v < 0.0 { 0.0 } else { v }
+    }
+}
+
+/// Cast shadow intensity projected onto the revealed incoming month.
+@export("sc_curl_shadow_alpha")
+pub fn curl_shadow_alpha(progress: f64) -> f64 {
+    let t = clamp01(progress)
+    sin_pi(clamp01(t * 1.05)) * 0.24
+}
+
+/// Perspective width expansion factor while the cylinder hovers off the sheet.
+@export("sc_curl_width_expand")
+pub fn curl_width_expand(progress: f64) -> f64 {
+    let t = clamp01(progress)
+    1.0 + sin_pi(t) * 0.046
+}
+
+test "leap years and month lengths" {
+    assert is_leap_year(2024) == 1
+    assert is_leap_year(2026) == 0
+    assert is_leap_year(1900) == 0
+    assert is_leap_year(2000) == 1
+    assert days_in_month(2026, 11) == 31
+    assert days_in_month(2027, 1) == 28
+    assert days_in_month(2028, 1) == 29
+}
+
+test "December 2026 grid aligns Monday-first" {
+    // Dec 1, 2026 is Tuesday (index 1 in Mon-first grid).
+    assert grid_start_offset(2026, 11) == 1
+    assert grid_cell_count(2026, 11) == 35
+    // Dec 25, 2026 is Friday (index 4).
+    assert weekday_mon(2026, 11, 25) == 4
+    // Jan 1, 2027 is Friday (index 4).
+    assert grid_start_offset(2027, 0) == 4
+    assert grid_cell_count(2027, 0) == 35
+}
+
+test "billing day clamping and yearly cycle" {
+    assert effective_billing_day(31, 0, 0, 2027, 1) == 28
+    assert effective_billing_day(31, 0, 0, 2028, 1) == 29
+    assert effective_billing_day(10, 1, 3, 2027, 0) == 0
+    assert effective_billing_day(10, 1, 3, 2027, 3) == 10
+    assert add_months_pack(2026, 11, 1) == 2027 * 12
+}
+
+test "exact integer cent math for December and January" {
+    let remaining = round_cents(12.99) + round_cents(16.00) + round_cents(11.99) + round_cents(17.99)
+    let jan_total = remaining + round_cents(12.00) + round_cents(2.99)
+    assert remaining == 5897
+    assert jan_total == 7396
+}
+
+test "curl physics stay continuous and bounded" {
+    assert curl_roll_pos(0.0) == 0.0
+    assert curl_alpha(0.0) == 1.0
+    assert curl_alpha(1.0) == 0.0
+    assert curl_width_expand(0.0) == 1.0
+    assert curl_width_expand(0.5) > 1.04
+    assert curl_radius_ratio(0.5) > curl_radius_ratio(0.0)
+    assert curl_shadow_alpha(0.5) > 0.2
+    assert abs_f64(curl_tilt_deg(0.0)) < 0.01
+
+    let prev = curl_roll_pos(0.0)
+    let i: i32 = 1
+    loop {
+        if i > 100 { break }
+        let curr = curl_roll_pos(i.to_f64() / 100.0)
+        assert curr >= prev
+        assert (curr - prev) < 0.05
+        prev = curr
+        i = i + 1
+    }
+}
